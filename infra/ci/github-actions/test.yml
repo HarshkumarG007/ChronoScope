@@ -1,0 +1,172 @@
+name: CI — Test, Lint, Type-Check
+
+on:
+  push:
+    branches: [main, "ticket/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Lint & Type-Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-lint-${{ hashFiles('**/requirements*.txt') }}
+
+      - name: Install ruff & mypy
+        run: pip install ruff mypy
+
+      - name: Install service deps for mypy
+        run: |
+          for svc in api-gateway ingestion agent-orchestrator graph-service vector-service model-server; do
+            pip install -r services/$svc/requirements.txt 2>/dev/null || true
+          done
+
+      - name: Run ruff (lint + format check)
+        run: |
+          ruff check services/ ml/
+          ruff format --check services/ ml/
+
+      - name: Run mypy --strict
+        run: |
+          mypy services/api-gateway/app/ --strict --ignore-missing-imports
+          mypy services/ingestion/app/ --strict --ignore-missing-imports
+          mypy services/agent-orchestrator/app/ --strict --ignore-missing-imports
+          mypy services/graph-service/app/ --strict --ignore-missing-imports
+          mypy services/vector-service/app/ --strict --ignore-missing-imports
+          mypy services/model-server/app/ --strict --ignore-missing-imports
+
+  test:
+    name: Unit & Integration Tests
+    runs-on: ubuntu-latest
+    needs: lint
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: chronoscope_test
+          POSTGRES_USER: chronoscope
+          POSTGRES_PASSWORD: testpass
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7.2-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-test-${{ hashFiles('**/requirements*.txt') }}
+
+      - name: Install test dependencies
+        run: |
+          pip install pytest pytest-cov pytest-asyncio httpx
+
+      - name: Install service requirements
+        run: |
+          for svc in api-gateway ingestion agent-orchestrator graph-service vector-service model-server; do
+            if [ -f "services/$svc/requirements.txt" ]; then
+              pip install -r services/$svc/requirements.txt
+            fi
+          done
+
+      - name: Run API Gateway tests
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+          POSTGRES_DB: chronoscope_test
+          POSTGRES_USER: chronoscope
+          POSTGRES_PASSWORD: testpass
+          REDIS_URL: redis://localhost:6379/0
+          JWT_SECRET_KEY: test_secret_key_at_least_32_chars_here
+          JWT_ALGORITHM: HS256
+          ENVIRONMENT: test
+        run: |
+          cd services/api-gateway
+          python -m pytest tests/ --cov=app --cov-report=xml --cov-fail-under=80 -v \
+            -m "not gpu" \
+            --junit-xml=../../test-results/api-gateway.xml
+
+      - name: Run Ingestion tests
+        env:
+          REDIS_URL: redis://localhost:6379/0
+          MINIO_ENDPOINT: http://localhost:9000
+          ENVIRONMENT: test
+        run: |
+          cd services/ingestion
+          python -m pytest tests/ --cov=app --cov-report=xml --cov-fail-under=80 -v \
+            -m "not gpu and not integration" \
+            --junit-xml=../../test-results/ingestion.xml
+
+      - name: Run Agent Orchestrator tests
+        env:
+          ENVIRONMENT: test
+        run: |
+          cd services/agent-orchestrator
+          python -m pytest tests/ --cov=app --cov-report=xml --cov-fail-under=80 -v \
+            -m "not gpu" \
+            --junit-xml=../../test-results/orchestrator.xml
+
+      - name: Run Graph Service tests
+        run: |
+          cd services/graph-service
+          python -m pytest tests/ --cov=app --cov-report=xml --cov-fail-under=80 -v \
+            -m "not integration" \
+            --junit-xml=../../test-results/graph-service.xml
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: test-results/
+
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v4
+        with:
+          files: services/*/coverage.xml
+
+  frontend-lint:
+    name: Frontend Lint & Type-Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd frontend && npm ci
+      - run: cd frontend && npm run lint
+      - run: cd frontend && npm run type-check

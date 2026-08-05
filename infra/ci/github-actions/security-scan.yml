@@ -1,0 +1,68 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 2 * * 1"  # Weekly Monday 2am UTC
+
+jobs:
+  sbom-and-vuln-scan:
+    name: SBOM Generation + Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install syft
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Install grype
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Generate SBOMs for all services
+        run: |
+          mkdir -p sboms
+          for svc in api-gateway ingestion agent-orchestrator graph-service vector-service model-server; do
+            if [ -f "services/$svc/requirements.txt" ]; then
+              syft file:services/$svc/requirements.txt -o spdx-json=sboms/$svc-sbom.spdx.json
+            fi
+          done
+          syft file:frontend/package.json -o spdx-json=sboms/frontend-sbom.spdx.json 2>/dev/null || true
+
+      - name: Run grype vulnerability scan
+        run: |
+          FAIL=0
+          for sbom in sboms/*.spdx.json; do
+            echo "Scanning $sbom..."
+            grype sbom:$sbom \
+              --fail-on high \
+              --config .grype.yml \
+              --output table || FAIL=1
+          done
+          if [ $FAIL -ne 0 ]; then
+            echo "::error::HIGH or CRITICAL vulnerabilities found. See docs/security-exceptions.md for documented exceptions."
+            exit 1
+          fi
+
+      - name: Upload SBOMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: sboms
+          path: sboms/
+
+  secret-scan:
+    name: Secret Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

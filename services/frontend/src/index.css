@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    @apply bg-surface text-white font-sans antialiased;
+    min-height: 100vh;
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-surface;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border-subtle rounded-full;
+  }
+}
+
+@layer components {
+  /* Card component */
+  .card {
+    @apply bg-surface-raised border border-border-subtle rounded-xl p-4;
+  }
+
+  /* Button variants */
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg
+           bg-accent-cyan text-surface font-medium text-sm
+           hover:opacity-90 active:scale-95 transition-all duration-150;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg
+           text-gray-400 hover:text-white hover:bg-surface-overlay
+           transition-all duration-150 text-sm;
+  }
+  .btn-danger {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg
+           bg-accent-red text-white font-medium text-sm
+           hover:opacity-90 active:scale-95 transition-all duration-150;
+  }
+
+  /* Status badge */
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium;
+  }
+  .badge-pending   { @apply badge bg-gray-800 text-gray-400; }
+  .badge-processing { @apply badge bg-blue-900/50 text-blue-300; }
+  .badge-complete  { @apply badge bg-green-900/50 text-accent-green; }
+  .badge-contested { @apply badge bg-amber-900/50 text-accent-amber; }
+  .badge-error     { @apply badge bg-red-900/50 text-accent-red; }
+
+  /* Input */
+  .input {
+    @apply w-full bg-surface-overlay border border-border-subtle rounded-lg
+           px-3 py-2 text-sm text-white placeholder-gray-500
+           focus:outline-none focus:ring-1 focus:ring-accent-cyan focus:border-accent-cyan
+           transition-colors duration-150;
+  }
+
+  /* Section header */
+  .section-title {
+    @apply text-xs font-mono font-semibold uppercase tracking-widest text-gray-500 mb-3;
+  }
+}

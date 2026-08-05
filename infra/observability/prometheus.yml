@@ -1,0 +1,42 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "api-gateway"
+    static_configs:
+      - targets: ["api-gateway:8000"]
+    metrics_path: /metrics
+
+  - job_name: "ingestion"
+    static_configs:
+      - targets: ["ingestion:8001"]
+    metrics_path: /metrics
+
+  - job_name: "agent-orchestrator"
+    static_configs:
+      - targets: ["agent-orchestrator:8002"]
+    metrics_path: /metrics
+
+  - job_name: "model-server"
+    static_configs:
+      - targets: ["model-server:8003"]
+    metrics_path: /metrics
+
+  - job_name: "graph-service"
+    static_configs:
+      - targets: ["graph-service:8004"]
+    metrics_path: /metrics
+
+  - job_name: "vector-service"
+    static_configs:
+      - targets: ["vector-service:8005"]
+    metrics_path: /metrics
+
+  - job_name: "postgres"
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: "redis"
+    static_configs:
+      - targets: ["redis-exporter:9121"]

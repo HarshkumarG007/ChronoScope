@@ -1,0 +1,51 @@
+name: Benchmark Regression Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  benchmark-regression:
+    name: Benchmark Regression (p95 ≤ +20% baseline)
+    runs-on: [self-hosted, gpu, Legion-5i-Pro]
+    # Only runs on the self-hosted GPU runner; skipped on hosted runners
+    if: github.repository_owner != 'fork'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install benchmark deps
+        run: pip install -r bench/requirements.txt
+
+      - name: Run benchmark harness
+        run: python bench/run_benchmarks.py --output bench/results/latest.md
+
+      - name: Compare against baseline
+        run: |
+          python bench/compare_baseline.py \
+            --baseline bench/results/baseline.md \
+            --latest bench/results/latest.md \
+            --threshold 0.20
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: bench/results/latest.md
+
+      - name: Commit updated baseline (main only)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp bench/results/latest.md bench/results/baseline.md
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bench/results/baseline.md
+          git commit -m "chore(bench): update baseline [skip ci]" || echo "No changes to commit"
+          git push
